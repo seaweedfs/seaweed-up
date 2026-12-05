@@ -139,8 +139,8 @@ Recognized roles: `master`, `volume`, `filer`, `s3`, `sftp`, `admin`,
 emits one entry per role into the corresponding `*_servers` section.
 
 Per-host `ssh:` and `labels:` override `defaults`. `labels` map onto
-`DataCenter` / `Rack` on the volume spec (and future filer/s3 fields as
-they grow).
+`DataCenter` / `Rack` on the volume and filer specs, which pass them to
+`weed` as `-dataCenter` / `-rack`.
 
 ## Probe
 
@@ -456,7 +456,7 @@ user can always hand-write the `config:` block after `plan`.
 ### Labels
 
 Per-host `labels.zone` / `labels.rack` map to `DataCenter` / `Rack` on
-the volume server spec. Arbitrary other labels are preserved as a
+the volume and filer server specs. Arbitrary other labels are preserved as a
 commented-out `# labels: { foo: bar }` annotation above the host's
 entry, for operator reference.
 
