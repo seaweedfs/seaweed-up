@@ -30,3 +30,21 @@ func TestVolumeServerSpec_WriteToBuffer_DiskKeyIsSingular(t *testing.T) {
 		t.Errorf("expected singular 'disk=hdd,ssd', got:\n%s", got)
 	}
 }
+
+func TestVolumeServerSpec_WriteToBuffer_DataCenterAndRack(t *testing.T) {
+	vs := &VolumeServerSpec{Ip: "10.0.0.1", Port: 8080, DataCenter: "us-east-1a", Rack: "r1"}
+	var buf bytes.Buffer
+	vs.WriteToBuffer([]string{"10.0.0.1:9333"}, &buf)
+	got := buf.String()
+	for _, want := range []string{"dataCenter=us-east-1a\n", "rack=r1\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in options:\n%s", want, got)
+		}
+	}
+
+	buf.Reset()
+	(&VolumeServerSpec{Ip: "10.0.0.1", Port: 8080}).WriteToBuffer(nil, &buf)
+	if got := buf.String(); strings.Contains(got, "dataCenter=") || strings.Contains(got, "rack=") {
+		t.Errorf("unset dataCenter/rack must be omitted:\n%s", got)
+	}
+}
