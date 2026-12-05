@@ -59,6 +59,8 @@ type FolderSpec struct {
 }
 
 func (vs *VolumeServerSpec) WriteToBuffer(masters []string, buf *bytes.Buffer) {
+	addToBuffer(buf, "dataCenter", vs.DataCenter)
+	addToBuffer(buf, "rack", vs.Rack)
 	addToBuffer(buf, "ip", vs.Ip)
 	addToBuffer(buf, "ip.bind", vs.IpBind)
 	addToBufferInt(buf, "port", vs.Port, 8888)

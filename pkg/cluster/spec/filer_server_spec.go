@@ -42,6 +42,8 @@ func (f *FilerServerSpec) WriteToBuffer(masters []string, buf *bytes.Buffer) {
 	addToBufferInt(buf, "port", f.Port, 8888)
 	addToBufferInt(buf, "port.grpc", f.PortGrpc, 10000+f.Port)
 	addToBuffer(buf, "master", strings.Join(masters, ","))
+	addToBuffer(buf, "dataCenter", f.DataCenter)
+	addToBuffer(buf, "rack", f.Rack)
 	addToBufferBool(buf, "s3", f.S3, false)
 	addToBufferInt(buf, "s3.port", f.S3Port, 8333)
 	addToBufferBool(buf, "webdav", f.Webdav, false)
