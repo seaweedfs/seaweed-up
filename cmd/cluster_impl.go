@@ -1041,9 +1041,7 @@ func runClusterScaleIn(clusterName string, opts *ClusterScaleInOptions) error {
 			drainTimeout = 30 * time.Minute
 		}
 		masterSshPort := nonZero(master.PortSsh, opts.SSHPort)
-		inMaintenance := true
 		if err := setMaintenanceViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr, true); err != nil {
-			inMaintenance = false
 			color.Yellow("WARN: could not put %s in maintenance mode, so the master may still place new volumes on it: %v", nodeAddr, err)
 		}
 		drainErr := drainViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr)
@@ -1051,10 +1049,8 @@ func runClusterScaleIn(clusterName string, opts *ClusterScaleInOptions) error {
 			drainErr = scale.WaitForDrainWithClient(masterHTTPClient, masterAddr, nodeAddr, drainTimeout)
 		}
 		if drainErr != nil {
-			if inMaintenance {
-				if err := setMaintenanceViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr, false); err != nil {
-					color.Yellow("WARN: %s stays in maintenance mode (%v); volumeServer.state -nodes=%s -maintenanceOff in weed shell returns it to service", nodeAddr, err, nodeAddr)
-				}
+			if err := setMaintenanceViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr, false); err != nil {
+				color.Yellow("WARN: could not confirm %s is out of maintenance mode (%v); volumeServer.state -nodes=%s -maintenanceOff in weed shell returns it to service", nodeAddr, err, nodeAddr)
 			}
 			return fmt.Errorf("drain %s: %w", nodeAddr, drainErr)
 		}
