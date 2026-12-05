@@ -1041,11 +1041,18 @@ func runClusterScaleIn(clusterName string, opts *ClusterScaleInOptions) error {
 			drainTimeout = 30 * time.Minute
 		}
 		masterSshPort := nonZero(master.PortSsh, opts.SSHPort)
-		if err := drainViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr); err != nil {
-			return fmt.Errorf("drain %s: %w", nodeAddr, err)
+		if err := setMaintenanceViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr, true); err != nil {
+			color.Yellow("WARN: could not put %s in maintenance mode, so the master may still place new volumes on it: %v", nodeAddr, err)
 		}
-		if err := scale.WaitForDrainWithClient(masterHTTPClient, masterAddr, nodeAddr, drainTimeout); err != nil {
-			return fmt.Errorf("drain %s: %w", nodeAddr, err)
+		drainErr := drainViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr)
+		if drainErr == nil {
+			drainErr = scale.WaitForDrainWithClient(masterHTTPClient, masterAddr, nodeAddr, drainTimeout)
+		}
+		if drainErr != nil {
+			if err := setMaintenanceViaWeedShell(master.Ip, masterSshPort, masterPort, sshUser, sshIdentity, sudoPass, nodeAddr, false); err != nil {
+				color.Yellow("WARN: could not confirm %s is out of maintenance mode (%v); volumeServer.state -nodes=%s -maintenanceOff in weed shell returns it to service", nodeAddr, err, nodeAddr)
+			}
+			return fmt.Errorf("drain %s: %w", nodeAddr, drainErr)
 		}
 		color.Green("Drain complete for %s", nodeAddr)
 
@@ -1189,6 +1196,38 @@ func drainViaWeedShell(masterIp string, masterSshPort, masterPort int, user, ide
 		}
 		if strings.Contains(lower, "no such") || strings.Contains(lower, "failed to evacuate") {
 			return fmt.Errorf("weed shell volumeServer.evacuate reported failure: %s", strings.TrimSpace(text))
+		}
+		return nil
+	})
+}
+
+// setMaintenanceViaWeedShell switches maintenance mode on nodeAddr with
+// `volumeServer.state`. While it is on, the master places no new volumes on
+// the server and sends it no writes, so an evacuated server stays empty.
+func setMaintenanceViaWeedShell(masterIp string, masterSshPort, masterPort int, user, identity, sudoPass, nodeAddr string, on bool) error {
+	if masterSshPort == 0 {
+		masterSshPort = 22
+	}
+	if masterPort == 0 {
+		masterPort = 9333
+	}
+	flag, want := "-maintenanceOff", "maintenance mode: no"
+	if on {
+		flag, want = "-maintenanceOn", "maintenance mode: yes"
+	}
+	sshHost := net.JoinHostPort(masterIp, strconv.Itoa(masterSshPort))
+	masterAddr := net.JoinHostPort(masterIp, strconv.Itoa(masterPort))
+	return operator.ExecuteRemote(sshHost, user, identity, sudoPass, func(op operator.CommandOperator) error {
+		stateCmd := fmt.Sprintf("volumeServer.state -nodes=%s %s", nodeAddr, flag)
+		cmd := fmt.Sprintf("printf '%%s\\n' %s | weed shell -master=%s 2>&1",
+			shellSingleQuote(stateCmd), shellSingleQuote(masterAddr))
+		out, err := op.Output(cmd)
+		text := strings.TrimSpace(string(out))
+		if err != nil {
+			return fmt.Errorf("weed shell volumeServer.state: %w (output: %s)", err, text)
+		}
+		if !strings.Contains(strings.ToLower(text), want) {
+			return fmt.Errorf("weed shell volumeServer.state %s not confirmed (output: %s)", flag, text)
 		}
 		return nil
 	})
